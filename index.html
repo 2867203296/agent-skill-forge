@@ -1,0 +1,409 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Agent Skill Forge — 融合 GitHub 趋势 + Luban 评分 + Qiaomu 目标</title>
+<style>
+/* === ponytail: CSS Grid + Custom Properties, no framework === */
+:root {
+  --bg: #0d1117;
+  --surface: #161b22;
+  --border: #30363d;
+  --text: #e6edf3;
+  --dim: #8b949e;
+  --accent: #58a6ff;
+  --green: #3fb950;
+  --orange: #d2991d;
+  --red: #f85149;
+  --purple: #a371f7;
+  --font: -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif;
+  --radius: 8px;
+}
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+body{font-family:var(--font);background:var(--bg);color:var(--text);line-height:1.6;min-height:100vh}
+header{background:var(--surface);border-bottom:1px solid var(--border);padding:16px 24px;display:flex;align-items:center;justify-content:space-between;position:sticky;top:0;z-index:10}
+header h1{font-size:1.25rem;font-weight:600;display:flex;align-items:center;gap:8px}
+header .sub{color:var(--dim);font-size:.8rem;font-weight:400}
+
+/* tabs */
+nav.tabs{display:flex;gap:0;background:var(--surface);border-bottom:1px solid var(--border);padding:0 24px}
+.tab-btn{background:none;border:none;color:var(--dim);padding:12px 20px;cursor:pointer;font-size:.9rem;font-family:var(--font);border-bottom:2px solid transparent;transition:all .15s}
+.tab-btn:hover{color:var(--text)}
+.tab-btn.active{color:var(--accent);border-bottom-color:var(--accent)}
+
+main{max-width:1100px;margin:0 auto;padding:24px}
+.tab-panel{display:none;animation:fadeIn .2s}
+.tab-panel.active{display:block}
+@keyframes fadeIn{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:translateY(0)}}
+
+/* cards */
+.card{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:20px;margin-bottom:16px}
+.card h3{font-size:1rem;margin-bottom:8px}
+.card .meta{font-size:.8rem;color:var(--dim);margin-bottom:8px}
+
+/* stats */
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin-bottom:20px}
+.stat-card{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:16px;text-align:center}
+.stat-card .num{font-size:1.8rem;font-weight:700;color:var(--accent)}
+.stat-card .label{font-size:.75rem;color:var(--dim);margin-top:4px}
+
+/* project list */
+.project{display:flex;align-items:flex-start;gap:12px;padding:14px 0;border-bottom:1px solid var(--border);cursor:pointer;transition:background .1s}
+.project:hover{background:rgba(88,166,255,.04);margin:0 -12px;padding-left:12px;padding-right:12px;border-radius:6px}
+.project:last-child{border-bottom:none}
+.project .stars{min-width:60px;text-align:right;font-weight:600;color:var(--orange);font-size:.9rem}
+.project .info{flex:1;min-width:0}
+.project .name{font-weight:600;color:var(--accent);font-size:.9rem}
+.project .desc{font-size:.8rem;color:var(--dim);margin-top:2px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.project .tags{display:flex;gap:6px;margin-top:4px}
+.tag{font-size:.7rem;padding:2px 8px;border-radius:12px;background:var(--border);color:var(--dim)}
+.tag.ai{background:rgba(163,113,247,.15);color:var(--purple)}
+.tag.web{background:rgba(63,185,80,.15);color:var(--green)}
+.tag.sec{background:rgba(248,81,73,.15);color:var(--red)}
+
+/* category section */
+.cat-header{font-size:.9rem;font-weight:600;color:var(--dim);padding:16px 0 8px;text-transform:uppercase;letter-spacing:.5px}
+
+/* forms */
+.form-group{margin-bottom:16px}
+.form-group label{display:block;font-size:.8rem;color:var(--dim);margin-bottom:4px;font-weight:500}
+.form-group input,.form-group textarea,.form-group select{width:100%;background:var(--bg);border:1px solid var(--border);border-radius:var(--radius);padding:10px 12px;color:var(--text);font-family:var(--font);font-size:.85rem;resize:vertical}
+.form-group textarea{min-height:100px}
+.form-group input:focus,.form-group textarea:focus,.form-group select:focus{outline:none;border-color:var(--accent)}
+
+.luban-score{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-bottom:16px}
+.score-item{text-align:center;padding:12px;background:var(--bg);border-radius:var(--radius)}
+.score-item .val{font-size:1.5rem;font-weight:700}
+.score-item .val.high{color:var(--green)}
+.score-item .val.mid{color:var(--orange)}
+.score-item .val.low{color:var(--red)}
+.score-item .lbl{font-size:.7rem;color:var(--dim);margin-top:2px}
+
+button,.btn{background:var(--accent);color:#fff;border:none;padding:10px 20px;border-radius:var(--radius);cursor:pointer;font-family:var(--font);font-size:.85rem;font-weight:500;transition:opacity .15s}
+button:hover{opacity:.85}
+button.secondary{background:var(--border);color:var(--text)}
+button.danger{background:var(--red)}
+
+.output-box{background:var(--bg);border:1px solid var(--border);border-radius:var(--radius);padding:16px;font-size:.8rem;font-family:'Cascadia Code','Fira Code',monospace;white-space:pre-wrap;max-height:400px;overflow-y:auto;margin-top:12px;line-height:1.5}
+
+/* insight card */
+.insight{background:rgba(88,166,255,.06);border-left:3px solid var(--accent);padding:12px 16px;border-radius:0 var(--radius) var(--radius) 0;margin-bottom:12px}
+.insight .title{font-weight:600;font-size:.85rem;margin-bottom:4px}
+.insight .body{font-size:.8rem;color:var(--dim)}
+
+.empty{text-align:center;color:var(--dim);padding:40px;font-size:.9rem}
+.loading{text-align:center;color:var(--dim);padding:20px}
+.error{color:var(--red);text-align:center;padding:20px}
+
+footer{text-align:center;padding:24px;color:var(--dim);font-size:.75rem;border-top:1px solid var(--border);margin-top:40px}
+
+/* two column layout */
+.cols{display:grid;grid-template-columns:1fr 1fr;gap:20px}
+@media(max-width:700px){.cols{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+
+<header>
+  <h1>🔧 Agent Skill Forge <span class="sub">— 融合今日 GitHub 三大热门</span></h1>
+</header>
+
+<nav class="tabs">
+  <button class="tab-btn active" data-tab="trending">🔥 趋势发现</button>
+  <button class="tab-btn" data-tab="luban">🛠️ Luban 评分</button>
+  <button class="tab-btn" data-tab="qiaomu">🎯 Qiaomu 目标</button>
+</nav>
+
+<main>
+
+<!-- ======== TAB 1: TRENDING ======== -->
+<div class="tab-panel active" id="panel-trending">
+  <div class="stats" id="trend-stats">
+    <div class="stat-card"><div class="num" id="stat-total">-</div><div class="label">Hot 项目</div></div>
+    <div class="stat-card"><div class="num" id="stat-ai">-</div><div class="label">AI/Agent</div></div>
+    <div class="stat-card"><div class="num" id="stat-web">-</div><div class="label">Web/App</div></div>
+    <div class="stat-card"><div class="num" id="stat-sec">-</div><div class="label">安全</div></div>
+  </div>
+  <div class="card">
+    <h3>📡 GitHub 近 48 小时热门项目</h3>
+    <div class="meta" id="trend-updated">加载中...</div>
+    <div id="trend-list"><div class="loading">正在从 GitHub API 拉取...</div></div>
+  </div>
+</div>
+
+<!-- ======== TAB 2: LUBAN ======== -->
+<div class="tab-panel" id="panel-luban">
+  <div class="card">
+    <h3>🛠️ 验料 · 访行 · 过尺 · 慢刨 · 回炉</h3>
+    <div class="meta">把"能用的 Skill"打磨成"能被装、能传播、能验证、能进化"的公共资产。</div>
+    <div class="form-group">
+      <label>Skill 名称 / 描述</label>
+      <input type="text" id="luban-name" placeholder="例如：ai-news-radar — 每日 AI 新闻精选推送">
+    </div>
+    <div class="form-group">
+      <label>Skill 工作流（或直接粘贴 SKILL.md）</label>
+      <textarea id="luban-workflow" placeholder="描述 Skill 的触发条件、工作步骤、产出..."></textarea>
+    </div>
+    <div class="cols">
+      <div class="form-group">
+        <label>触发条件是否清晰？</label>
+        <select id="luban-trigger">
+          <option value="3">✅ 3 — 一句话能触发</option>
+          <option value="2">⚠️ 2 — 需要用户补充信息</option>
+          <option value="1">❌ 1 — 不知道什么时候用</option>
+        </select>
+      </div>
+      <div class="form-group">
+        <label>产出是否可验证？</label>
+        <select id="luban-verify">
+          <option value="3">✅ 3 — 有明确的验收标准（gates.sh）</option>
+          <option value="2">⚠️ 2 — 大概知道怎么算对</option>
+          <option value="1">❌ 1 — 没法判断好坏</option>
+        </select>
+      </div>
+    </div>
+    <button onclick="runLuban()">🔍 跑 Luban 评分</button>
+    <div id="luban-output"></div>
+  </div>
+</div>
+
+<!-- ======== TAB 3: QIAOMU ======== -->
+<div class="tab-panel" id="panel-qiaomu">
+  <div class="card">
+    <h3>🎯 模糊需求 → 可执行 /goal 命令</h3>
+    <div class="meta">把"帮我做个 App"变成带验证、约束、边界、迭代策略的完整任务合同。</div>
+    <div class="form-group">
+      <label>你的一句话需求</label>
+      <textarea id="qiaomu-input" placeholder="例如：帮我做一个 GTA 风格的网页游戏" rows="2"></textarea>
+    </div>
+    <div class="cols">
+      <div class="form-group">
+        <label>项目形态</label>
+        <select id="qiaomu-type">
+          <option value="web">Web 应用</option>
+          <option value="mobile">移动 App</option>
+          <option value="cli">CLI 工具</option>
+          <option value="api">API 服务</option>
+          <option value="skill">Agent Skill</option>
+        </select>
+      </div>
+      <div class="form-group">
+        <label>优先级/深度</label>
+        <select id="qiaomu-depth">
+          <option value="mvp">MVP — 最快可玩原型</option>
+          <option value="standard">标准 — 功能完整</option>
+          <option value="polish">打磨 — 可发布</option>
+        </select>
+      </div>
+    </div>
+    <button onclick="runQiaomu()">🎯 生成 Goal</button>
+    <div id="qiaomu-output"></div>
+  </div>
+</div>
+
+</main>
+
+<footer>
+  Agent Skill Forge · Powered by GitHub API · 灵感来自 ponytail + architect-loop + luban-skill + qiaomu-goal
+</footer>
+
+<script>
+// === TAB SWITCHING ===
+document.querySelectorAll('.tab-btn').forEach(btn => {
+  btn.addEventListener('click', () => {
+    document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+    document.querySelectorAll('.tab-panel').forEach(p => p.classList.remove('active'));
+    btn.classList.add('active');
+    document.getElementById('panel-' + btn.dataset.tab).classList.add('active');
+  });
+});
+
+// === TRENDING DATA ===
+async function loadTrending() {
+  const list = document.getElementById('trend-list');
+  const updated = document.getElementById('trend-updated');
+  try {
+    const queries = [
+      'created:>=2026-06-11+stars:>=30',
+      'created:>=2026-06-12+stars:>=10'
+    ];
+    let allRepos = [];
+    for (const q of queries) {
+      const url = `https://api.github.com/search/repositories?q=${q}&sort=stars&order=desc&per_page=25`;
+      const resp = await fetch(url, {headers:{'Accept':'application/vnd.github+json'}});
+      const data = await resp.json();
+      if (data.items) allRepos.push(...data.items);
+    }
+    // dedup
+    const seen = new Set();
+    allRepos = allRepos.filter(r => {const k=r.full_name; if(seen.has(k))return false; seen.add(k);return true;});
+    allRepos.sort((a,b) => b.stargazers_count - a.stargazers_count);
+    
+    // categorize
+    const cats = {ai:[], web:[], sec:[], tool:[], other:[]};
+    allRepos.forEach(r => {
+      const d = (r.description||'').toLowerCase() + ' ' + r.full_name.toLowerCase();
+      if (/agent|ai[ -]|llm|gpt|claude|skill|prompt|codex|copilot/.test(d)) cats.ai.push(r);
+      else if (/security|exploit|vuln|malware|cve|bypass|hack/.test(d)) cats.sec.push(r);
+      else if (/web|app|ui|frontend|browser|react|vue|svelte|next|node/.test(d)) cats.web.push(r);
+      else if (/tool|cli|util|workflow|automation|docker|devops|sdk/.test(d)) cats.tool.push(r);
+      else cats.other.push(r);
+    });
+    
+    updated.textContent = `更新时间: ${new Date().toLocaleString('zh-CN')} · 共 ${allRepos.length} 个项目`;
+    
+    // stats
+    document.getElementById('stat-total').textContent = allRepos.length;
+    document.getElementById('stat-ai').textContent = cats.ai.length;
+    document.getElementById('stat-web').textContent = cats.web.length;
+    document.getElementById('stat-sec').textContent = cats.sec.length;
+    
+    // insights
+    let html = '';
+    if (cats.ai.length >= 5) {
+      html += `<div class="insight"><div class="title">💡 发现：AI Agent 技能工程持续霸榜</div><div class="body">近48小时 ${cats.ai.length} 个 AI/Agent 相关新项目上榜。趋势：技能打磨(luban)、跨模型协作(architect-loop)、效率优化(ponytail) 三线并进。</div></div>`;
+    }
+    
+    const catDefs = [
+      ['🤖 AI / Agent', cats.ai, 'ai'],
+      ['🌐 Web / App', cats.web, 'web'],
+      ['🛡️ 安全', cats.sec, 'sec'],
+      ['🔧 工具 / 效率', cats.tool, null],
+      ['📦 其他', cats.other, null]
+    ];
+    for (const [name, repos, tagCls] of catDefs) {
+      if (!repos.length) continue;
+      html += `<div class="cat-header">${name} (${repos.length})</div>`;
+      for (const r of repos.slice(0,6)) {
+        const desc = (r.description || '(无描述)').slice(0, 100);
+        const lang = r.language || '';
+        const createdAt = r.created_at ? r.created_at.slice(0,10) : '';
+        html += `<div class="project" onclick="window.open('${r.html_url}','_blank')">
+          <div class="stars">⭐${r.stargazers_count}</div>
+          <div class="info">
+            <div class="name">${r.full_name}</div>
+            <div class="desc">${desc}</div>
+            <div class="tags">
+              ${lang?`<span class="tag">${lang}</span>`:''}
+              ${createdAt?`<span class="tag">创建:${createdAt}</span>`:''}
+              ${tagCls?`<span class="tag ${tagCls}">${name.split(' ')[1]}</span>`:''}
+            </div>
+          </div>
+        </div>`;
+      }
+    }
+    list.innerHTML = html || '<div class="empty">暂无数据</div>';
+  } catch(e) {
+    list.innerHTML = `<div class="error">GitHub API 加载失败: ${e.message}<br><small>可能需要刷新或检查网络</small></div>`;
+  }
+}
+loadTrending();
+
+// === LUBAN EVALUATION ===
+function runLuban() {
+  const name = document.getElementById('luban-name').value.trim();
+  const workflow = document.getElementById('luban-workflow').value.trim();
+  const trigger = parseInt(document.getElementById('luban-trigger').value);
+  const verify = parseInt(document.getElementById('luban-verify').value);
+  
+  if (!name || !workflow) {
+    document.getElementById('luban-output').innerHTML = '<div class="error" style="margin-top:12px">⚠️ 请填写 Skill 名称和工作流</div>';
+    return;
+  }
+  
+  // auto-score
+  const hasTrigger = workflow.length > 30;
+  const hasVerify = /验证|测试|test|check|gates|assert/i.test(workflow);
+  const structure = trigger + verify + (hasTrigger?3:1) + (hasVerify?2:0);
+  const maxScore = 10;
+  const pct = Math.round(structure / maxScore * 100);
+  
+  let structureLabel, structureColor;
+  if (pct >= 70) {structureLabel = '结构完整'; structureColor='high';}
+  else if (pct >= 40) {structureLabel = '需打磨'; structureColor='mid';}
+  else {structureLabel = '基础薄弱'; structureColor='low';}
+  
+  const suggestions = [];
+  if (trigger < 3) suggestions.push('🔴 触发条件不够清晰——用户不知道该什么时候用。建议写一个明确的触发词列表。');
+  if (verify < 3) suggestions.push('🟡 缺少可验证的验收标准。建议加 gates.sh 或具体测试用例。');
+  if (!hasVerify) suggestions.push('🟡 工作流里没有验证步骤。鲁班原则：每步改动都要过验证门。');
+  if (workflow.length < 80) suggestions.push('🟠 工作流描述太短（<80字）。建议补充：输入→处理→产出的完整链路。');
+  if (name.length < 5) suggestions.push('🟠 名称太短，建议加上简短的功能说明。');
+  
+  const output = `
+    <div class="output-box" style="margin-top:12px">
+<div style="font-size:.9rem;margin-bottom:12px"><strong>📊 Luban 体检报告：${name}</strong></div>
+
+<div class="luban-score" style="margin-bottom:16px">
+  <div class="score-item"><div class="val ${structureColor}">${pct}%</div><div class="lbl">${structureLabel}</div></div>
+  <div class="score-item"><div class="val ${trigger===3?'high':'mid'}">${trigger}/3</div><div class="lbl">触发清晰度</div></div>
+  <div class="score-item"><div class="val ${verify===3?'high':'mid'}">${verify}/3</div><div class="lbl">可验证性</div></div>
+</div>
+
+<div style="font-size:.85rem;font-weight:600;margin-bottom:8px">🔍 打磨建议：</div>
+${suggestions.map(s => `<div style="margin-bottom:6px;font-size:.8rem">${s}</div>`).join('')}
+${suggestions.length === 0 ? '<div style="color:var(--green);font-size:.8rem">✅ 这个 Skill 基础不错！下一步：访行（找同类对标）→ 慢刨（逐项打磨）。</div>' : ''}
+
+<div style="margin-top:12px;font-size:.75rem;color:var(--dim)">鲁班五步：验料 ✅ → 访行 ⏳ → 过尺 ✅ → 慢刨 ⏳ → 回炉 ⏳</div>
+    </div>`;
+  document.getElementById('luban-output').innerHTML = output;
+}
+
+// === QIAOMU GOAL GENERATOR ===
+function runQiaomu() {
+  const input = document.getElementById('qiaomu-input').value.trim();
+  const type = document.getElementById('qiaomu-type').value;
+  const depth = document.getElementById('qiaomu-depth').value;
+  
+  if (!input) {
+    document.getElementById('qiaomu-output').innerHTML = '<div class="error" style="margin-top:12px">⚠️ 请输入需求描述</div>';
+    return;
+  }
+  
+  const typeLabels = {web:'Web 应用', mobile:'移动 App', cli:'CLI 工具', api:'API 服务', skill:'Agent Skill'};
+  const depthLabels = {mvp:'MVP 最快可玩原型', standard:'功能完整版', polish:'可发布打磨版'};
+  
+  const goal = `/goal 开发一个${typeLabels[type]}：${input}（${depthLabels[depth]}）
+
+验证：
+- 如果是新建项目，创建最小项目结构并启动本地服务
+- 在浏览器/终端中完整走通核心流程
+- 检查无运行时错误、无控制台报错
+- ${type==='web'?'桌面端和移动端布局无破损':'功能输出与预期一致'}
+
+约束：
+- ${depth==='mvp'?'不加入登录、后端、支付、复杂动画':'不引入不必要的重型依赖'}
+- 不使用受版权保护的素材、名称、Logo
+- ${type==='web'?'纯前端实现，无后端依赖':''}
+
+边界：
+- 只修改新项目目录内的文件
+- 不修改系统配置、全局依赖
+
+迭代策略：
+- ${depth==='mvp'?'先实现可玩的核心循环，再补边缘功能':'先搭架构，再逐模块实现'}
+- 每次有意义改动后重跑验证
+- 最多做 ${depth==='mvp'?'3':'5'} 轮聚焦改进
+
+完成条件：
+- 核心流程可完整运行
+- ${depth==='polish'?'无明显 UI 瑕疵，加载速度合理':'基本功能可用'}
+- 验证步骤全部通过
+
+暂停条件：
+- 需要后端服务、数据库、第三方 API 密钥时暂停
+- 需要真实用户账号、支付、发布上线时暂停
+- 遇到需求本身矛盾或无法实现的技术约束时暂停`;
+
+  document.getElementById('qiaomu-output').innerHTML = `
+    <div class="output-box">
+<div style="font-size:.9rem;margin-bottom:8px"><strong>🎯 生成的目标命令（可直接复制给 Agent）：</strong></div>
+<button class="secondary" style="margin-bottom:12px;font-size:.75rem" onclick="navigator.clipboard.writeText(this.nextElementSibling.textContent);this.textContent='✅ 已复制！';setTimeout(()=>this.textContent='📋 复制',1500)">📋 复制</button>
+<div style="white-space:pre-wrap">${goal}</div>
+    </div>`;
+}
+</script>
+
+</body>
+</html>
